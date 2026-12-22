@@ -1,0 +1,25 @@
+{
+  "name": "sorpresa-navidad",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Bono navideño personalizado de Ingeslingas, entregado por Strobin.",
+  "type": "module",
+  "scripts": {
+    "medios": "node scripts/medios.mjs",
+    "generar": "node scripts/generar.mjs",
+    "privacidad": "node scripts/privacidad.mjs",
+    "servir": "node scripts/servidor.mjs",
+    "probar": "node scripts/probar.mjs",
+    "publicar": "node scripts/publicar.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "@fontsource/dancing-script": "^5.3.1",
+    "@fontsource/fraunces": "^5.3.2",
+    "@fontsource/nunito": "^5.3.1",
+    "puppeteer-core": "^26.3.0",
+    "sharp": "^0.35.6"
+  }
+}

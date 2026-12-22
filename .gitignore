@@ -1,0 +1,12 @@
+# Datos privados: nunca se suben
+empleados.csv
+links.csv
+*.csv
+pruebas/
+
+# Originales y herramientas locales
+/strobin.mp4
+/strobin.png
+/Unknown-*.png
+node_modules/
+.DS_Store
