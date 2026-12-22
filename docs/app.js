@@ -20,7 +20,7 @@
     velo: $('velo'), velo2: $('velo2'), solapa: $('solapa'), sello: $('sello'), manga: $('manga'),
     carta: $('carta'), nombre: $('nombre'), valor: $('valor'), valorLector: $('valor-lector'),
     strobin: $('carta-strobin'), otraVez: $('otra-vez'), destello: $('destello'),
-    nieve: $('nieve'), confeti: $('confeti'),
+    nieve: $('nieve'), confeti: $('confeti'), musica: $('musica'), musicaBoton: $('musica-boton'),
   };
   const interior = document.querySelector('.sobre-interior');
   const bolsillo = document.querySelector('.sobre-bolsillo');
@@ -33,7 +33,7 @@
 
   let fase = 'cargando'; // cargando | listo | video | sobre | carta | invalido | error
   const cache = { datos: null, video: null, fotograma: null, strobin: null, fuentes: false };
-  window.__bono = { get fase() { return fase; } }; // solo lectura, para pruebas
+  window.__bono = { get fase() { return fase; }, get musica() { return musica.sonando; } }; // solo lectura, para pruebas
 
   // ---------------------------------------------------------------- Nieve
   const nieve = (() => {
@@ -77,6 +77,68 @@
     medir();
     requestAnimationFrame(cuadro);
     return { tenue(si) { c.style.transition = 'opacity .8s ease'; c.style.opacity = si ? '.55' : '1'; } };
+  })();
+
+  // ---------------------------------------------------------------- Música
+  // Suena desde el inicio si el navegador lo permite; si no, con el primer toque en cualquier parte.
+  // Baja durante el video (que tiene su propio sonido) y vuelve con el sobre y la carta.
+  const musica = (() => {
+    const a = el.musica, VOL = 0.55;
+    let quiere = true, bajada = false, desbloqueada = false, fundido = 0;
+    a.src = 'media/musica.m4a';
+    a.volume = VOL;
+    function boton() {
+      const suena = !a.paused && !a.muted;
+      el.musicaBoton.setAttribute('aria-pressed', String(quiere && (suena || bajada)));
+      el.musicaBoton.setAttribute('aria-label', quiere && (suena || bajada) ? 'Silenciar música' : 'Activar música');
+    }
+    function fundir(meta, ms, alTerminar) {
+      cancelAnimationFrame(fundido);
+      const desde = a.volume, t0 = performance.now();
+      const paso = (t) => {
+        const p = Math.min(1, (t - t0) / ms);
+        try { a.volume = desde + (meta - desde) * p; } catch { /* iOS no deja cambiar el volumen */ }
+        if (p < 1) fundido = requestAnimationFrame(paso); else if (alTerminar) alTerminar();
+      };
+      fundido = requestAnimationFrame(paso);
+    }
+    function sonar() {
+      if (!quiere || bajada || document.hidden || !a.paused) { boton(); return; }
+      a.muted = false;
+      const p = a.play();
+      if (p && p.then) p.then(() => { desbloqueada = true; boton(); }, boton); else boton();
+    }
+    a.addEventListener('play', boton);
+    a.addEventListener('pause', boton);
+    a.addEventListener('volumechange', boton);
+    return {
+      iniciar: sonar,
+      gesto: sonar,
+      // Dentro del toque del regalo: baja la música y, si nunca sonó, la deja autorizada para después.
+      bajarParaVideo() {
+        bajada = true;
+        if (!a.paused) fundir(0, 350, () => a.pause());
+        else if (!desbloqueada) {
+          a.muted = true;
+          const p = a.play();
+          if (p && p.then) p.then(() => { a.pause(); a.muted = false; desbloqueada = true; }, () => { a.muted = false; });
+        }
+        boton();
+      },
+      subir() {
+        bajada = false;
+        try { a.volume = 0; } catch { /* iOS */ }
+        sonar();
+        fundir(VOL, 1400);
+      },
+      alternar() {
+        quiere = !quiere;
+        if (quiere) { try { a.volume = VOL; } catch { /* iOS */ } sonar(); } else { cancelAnimationFrame(fundido); a.pause(); }
+        boton();
+      },
+      pausarPorOcultar() { if (!a.paused) { a.pause(); return true; } return false; },
+      get sonando() { return !a.paused && !a.muted; },
+    };
   })();
 
   // ---------------------------------------------------------------- Guirnalda
@@ -398,6 +460,8 @@
       p.catch(() => { if (fase === 'video') { v.muted = true; v.play().catch(() => {}); } });
     }
 
+    musica.bajarParaVideo();
+    el.musicaBoton.classList.add('oculto');
     el.regalo.disabled = true;
     el.escenario.classList.add('activo');
     nieve.tenue(true);
@@ -421,18 +485,21 @@
 
   // Se reanuda si algo lo pausa (no hay pausa al tocar) y continúa al volver a la app.
   let pausadoPorOcultar = false;
+  let musicaPausada = false;
   let pausadas = [];
   el.video.addEventListener('pause', () => {
     if (fase === 'video' && !el.video.ended && !document.hidden && !pausadoPorOcultar) reanudarVideo();
   });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
+      musicaPausada = musica.pausarPorOcultar();
       if (fase === 'video' && !el.video.ended) { pausadoPorOcultar = true; el.video.pause(); }
       pausadas = document.getAnimations().filter((a) => a.playState === 'running');
       pausadas.forEach((a) => a.pause());
     } else {
       pausadas.forEach((a) => { try { a.play(); } catch { /* animación ya cancelada */ } });
       pausadas = [];
+      if (musicaPausada) { musicaPausada = false; musica.iniciar(); }
       if (pausadoPorOcultar) {
         pausadoPorOcultar = false;
         if (fase === 'video' && !el.video.ended) reanudarVideo();
@@ -447,6 +514,8 @@
   // ---------------------------------------------------------------- Del video a la carta
   async function secuenciaSobre() {
     fase = 'sobre';
+    musica.subir();
+    el.musicaBoton.classList.remove('oculto');
     const W = el.escenario.offsetWidth, H = el.escenario.offsetHeight;
     // Geometría del sobre en píxeles del escenario (fotograma de 720x1280)
     const fx = (x) => (x / 720) * W, fy = (y) => (y / 1280) * H;
@@ -564,9 +633,18 @@
   }
 
   // ---------------------------------------------------------------- Inicio
+  el.musicaBoton.addEventListener('click', (e) => { e.stopPropagation(); musica.alternar(); });
+  // El primer toque en cualquier parte enciende la música (salvo el toque al regalo, que la deja para después del video)
+  const primerGesto = (e) => {
+    if (e.target.closest && (e.target.closest('#musica-boton') || (e.target.closest('#regalo') && fase === 'listo'))) return;
+    if (fase !== 'video') musica.gesto();
+  };
+  document.addEventListener('pointerdown', primerGesto, true);
+  document.addEventListener('keydown', primerGesto, true);
   el.regalo.addEventListener('click', abrir);
   el.otraVez.addEventListener('click', verDeNuevo);
   el.reintentar.addEventListener('click', () => cargar());
   addEventListener('hashchange', () => location.reload());
+  musica.iniciar();
   cargar();
 })();

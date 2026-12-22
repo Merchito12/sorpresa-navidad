@@ -18,7 +18,8 @@ const filas = leerCsv(join(raiz, 'links.csv'));
 if (!filas.length) throw new Error('Primero ejecuta npm run generar.');
 const TOKEN = filas[0].token;
 const LARGO = filas.reduce((a, b) => (b.nombre.length > a.nombre.length ? b : a));
-const solo = process.argv.includes('--solo') ? process.argv[process.argv.indexOf('--solo') + 1] : null;
+const soloArg = process.argv.includes('--solo') ? process.argv[process.argv.indexOf('--solo') + 1] : null;
+const corre = (n) => !soloArg || soloArg.split(',').includes(n);
 const salida = join(raiz, 'pruebas');
 mkdirSync(salida, { recursive: true });
 
@@ -151,6 +152,14 @@ async function flujoCompleto(ancho, alto, reducido = false, token = TOKEN) {
   await p.goto(url(8181, token));
   await esperarFase(p, 'listo');
   await dormir(1600);
+  const musicaInicio = await p.evaluate(() => window.__bono.musica);
+  ok(`${nombre}: la música suena desde el inicio`, musicaInicio);
+  await p.tap('#musica-boton');
+  await dormir(150);
+  const silenciada = await p.evaluate(() => !window.__bono.musica && document.getElementById('musica-boton').getAttribute('aria-pressed') === 'false');
+  await p.tap('#musica-boton');
+  await dormir(300);
+  ok(`${nombre}: el botón de música silencia y reactiva`, silenciada && (await p.evaluate(() => window.__bono.musica)));
   await p.screenshot({ path: join(dir, '1-regalo.png') });
 
   // Al terminar el video, congela todo en el instante 0 para revisar cada paso.
@@ -166,6 +175,7 @@ async function flujoCompleto(ancho, alto, reducido = false, token = TOKEN) {
   await p.evaluate(() => document.getAnimations().forEach((a) => { a.__vieja = true; }));
   const durante = await p.evaluate(() => ({ t: document.getElementById('video').currentTime, pausado: document.getElementById('video').paused, fase: window.__bono.fase }));
   ok(`${nombre}: el video arranca al tocar`, durante.fase === 'video' && !durante.pausado && durante.t > 0, `t=${durante.t.toFixed(2)} s`);
+  ok(`${nombre}: la música se aparta mientras suena el video`, !(await p.evaluate(() => window.__bono.musica)));
   await p.tap('body').catch(() => {});
   await dormir(300);
   ok(`${nombre}: tocar la pantalla no pausa el video`, !(await p.evaluate(() => document.getElementById('video').paused)));
@@ -193,6 +203,7 @@ async function flujoCompleto(ancho, alto, reducido = false, token = TOKEN) {
   await p.evaluate(() => document.getAnimations().forEach((a) => a.play()));
   await esperarFase(p, 'carta', 10000);
   await dormir(reducido ? 600 : 2600);
+  ok(`${nombre}: la música vuelve con la carta`, await p.evaluate(() => window.__bono.musica));
   await p.screenshot({ path: join(dir, '10-carta-final.png') });
 
   const carta = await p.evaluate(() => {
@@ -218,20 +229,21 @@ async function flujoCompleto(ancho, alto, reducido = false, token = TOKEN) {
   const reinicio = await p.evaluate(() => ({ habilitado: !document.getElementById('regalo').disabled, mensaje: document.getElementById('mensaje').textContent }));
   ok(`${nombre}: "Ver de nuevo" vuelve al regalo listo`, (await fase(p)) === 'listo' && reinicio.habilitado && reinicio.mensaje === 'Strobin te trajo algo… toca el regalo');
   await p.screenshot({ path: join(dir, '11-ver-de-nuevo.png') });
+  ok(`${nombre}: la música sigue al ver de nuevo`, await p.evaluate(() => window.__bono.musica));
   ok(`${nombre}: "Ver de nuevo" no descarga otra vez`, peticionesVideo === 1, `${peticionesVideo} petición(es) del video`);
   await p.close();
 }
 
 try {
-  if (!solo || solo === 'links') await pruebasLinks();
-  if (!solo || solo === 'lenta') await pruebaRedLenta();
-  if (!solo || solo === 'fallo') await pruebasFallo();
-  if (!solo || solo === 'flujo') {
+  if (corre('links')) await pruebasLinks();
+  if (corre('lenta')) await pruebaRedLenta();
+  if (corre('fallo')) await pruebasFallo();
+  if (corre('flujo')) {
     // La pantalla más pequeña se prueba con el nombre más largo
     await flujoCompleto(360, 640, false, LARGO.token);
     for (const [w, h] of [[390, 844], [430, 932]]) await flujoCompleto(w, h);
   }
-  if (!solo || solo === 'reducido') await flujoCompleto(390, 844, true);
+  if (corre('reducido')) await flujoCompleto(390, 844, true);
 } finally {
   await navegador.close();
   Object.values(servidores).forEach((s) => s.close());
