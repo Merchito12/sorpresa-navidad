@@ -18,6 +18,7 @@ const filas = leerCsv(join(raiz, 'links.csv'));
 if (!filas.length) throw new Error('Primero ejecuta npm run generar.');
 const TOKEN = filas[0].token;
 const LARGO = filas.reduce((a, b) => (b.nombre.length > a.nombre.length ? b : a));
+const BROMA = filas.find((f) => f.broma);
 const soloArg = process.argv.includes('--solo') ? process.argv[process.argv.indexOf('--solo') + 1] : null;
 const corre = (n) => !soloArg || soloArg.split(',').includes(n);
 const salida = join(raiz, 'pruebas');
@@ -202,6 +203,22 @@ async function flujoCompleto(ancho, alto, reducido = false, token = TOKEN) {
   // Continúa la secuencia real
   await p.evaluate(() => document.getAnimations().forEach((a) => a.play()));
   await esperarFase(p, 'carta', 10000);
+  if (BROMA && token === BROMA.token) {
+    // Broma: $0 → "¡Mentiris…!" → valor real
+    await dormir(700);
+    const cero = await p.evaluate(() => ({ v: document.getElementById('valor').textContent, sello: !document.getElementById('mentiris').hidden }));
+    ok(`${nombre}: broma — primero muestra $0`, cero.v === '$0' && !cero.sello, cero.v);
+    await p.screenshot({ path: join(dir, '10a-broma-cero.png') });
+    await p.waitForFunction(() => !document.getElementById('mentiris').hidden, { timeout: 5000, polling: 50 });
+    await dormir(1300);
+    const sello = await p.evaluate(() => {
+      const m = document.getElementById('mentiris'), r = m.getBoundingClientRect(), c = document.getElementById('carta').getBoundingClientRect();
+      return { texto: m.textContent, v: document.getElementById('valor').textContent, dentro: r.left >= c.left && r.right <= c.right };
+    });
+    ok(`${nombre}: broma — luego "¡Mentiris…!" sobre el $0`, sello.texto === '¡Mentiris...' && sello.v === '$0' && sello.dentro, sello.texto);
+    await p.screenshot({ path: join(dir, '10b-broma-mentiris.png') });
+    await p.waitForFunction(() => document.getElementById('mentiris').hidden, { timeout: 5000, polling: 50 });
+  }
   await dormir(reducido ? 600 : 2600);
   ok(`${nombre}: la música vuelve con la carta`, await p.evaluate(() => window.__bono.musica));
   await p.screenshot({ path: join(dir, '10-carta-final.png') });

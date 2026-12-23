@@ -95,7 +95,7 @@ export const pesos = (v) => '$' + Number(v).toLocaleString('es-CO', { maximumFra
 
 export function leerEmpleados() {
   const filas = leerCsv(join(raiz, 'empleados.csv'));
-  if (!filas.length) throw new Error('empleados.csv está vacío o no existe (columnas: nombre,valor).');
+  if (!filas.length) throw new Error('empleados.csv está vacío o no existe (columnas: nombre,valor y, opcional, broma).');
   const vistos = new Set();
   return filas.map((f, i) => {
     const nombre = (f.nombre ?? '').replace(/\s+/g, ' ').trim();
@@ -105,6 +105,8 @@ export function leerEmpleados() {
     const clave = nombre.toLocaleLowerCase('es');
     if (vistos.has(clave)) throw new Error(`"${nombre}" aparece dos veces en empleados.csv; usa nombres distintos.`);
     vistos.add(clave);
-    return { nombre, valor };
+    // Columna opcional "broma": si dice sí/1/x, la carta muestra $0, luego "¡Mentiris!" y después el valor real.
+    const broma = /^(s[ií]|si|1|x|true)$/i.test(String(f.broma ?? '').trim());
+    return { nombre, valor, broma };
   });
 }

@@ -18,7 +18,7 @@
     focos: $('focos'), aviso: $('aviso'), avisoTitulo: $('aviso-titulo'), avisoTexto: $('aviso-texto'),
     reintentar: $('reintentar'), escenario: $('escenario'), video: $('video'), fotograma: $('fotograma'),
     velo: $('velo'), velo2: $('velo2'), solapa: $('solapa'), sello: $('sello'), manga: $('manga'),
-    carta: $('carta'), nombre: $('nombre'), valor: $('valor'), valorLector: $('valor-lector'),
+    carta: $('carta'), nombre: $('nombre'), valor: $('valor'), valorLector: $('valor-lector'), mentiris: $('mentiris'),
     strobin: $('carta-strobin'), otraVez: $('otra-vez'), destello: $('destello'),
     nieve: $('nieve'), confeti: $('confeti'), musica: $('musica'), musicaBoton: $('musica-boton'),
   };
@@ -214,7 +214,7 @@
     let obj;
     try { obj = JSON.parse(new TextDecoder().decode(plano).trim()); } catch { throw INVALIDO; }
     if (!obj || typeof obj.n !== 'string' || !Number.isFinite(obj.v)) throw INVALIDO;
-    return { nombre: obj.n, valor: obj.v };
+    return { nombre: obj.n, valor: obj.v, broma: obj.b === 1 };
   }
 
   // ---------------------------------------------------------------- Descargas
@@ -372,6 +372,57 @@
     el.nombre.textContent = nombre;
     el.valor.textContent = formatoPesos(0);
     el.valorLector.textContent = formatoPesos(valor) + ' COP';
+  }
+
+  // Espera que se detiene si la pestaña se oculta (requestAnimationFrame no corre en segundo plano)
+  // y que se corta si la persona sale de la carta.
+  let vueltaCarta = 0;
+  function esperarEnCarta(ms) {
+    const vuelta = vueltaCarta;
+    return new Promise((listo) => {
+      let t = 0, previo = 0;
+      const paso = (ahora) => {
+        if (fase !== 'carta' || vuelta !== vueltaCarta) return listo(false);
+        t += previo ? Math.min(50, ahora - previo) : 0;
+        previo = ahora;
+        if (t >= ms) return listo(true);
+        requestAnimationFrame(paso);
+      };
+      requestAnimationFrame(paso);
+    });
+  }
+
+  // Broma: primero $0, luego "¡Mentiris…!" y después el valor real.
+  async function bromaValor() {
+    const cifras = [el.valor, el.carta.querySelector('.carta-valor .moneda')];
+    const sello = el.mentiris;
+    const base = 'translate(-50%, -50%) rotate(-7deg)';
+    if (!(await esperarEnCarta(1400))) return false;
+    if (!reducido()) {
+      cifras.forEach((c) => animar(c, [
+        { transform: 'rotate(0)' }, { transform: 'rotate(-9deg)' }, { transform: 'rotate(8deg)' },
+        { transform: 'rotate(-6deg)' }, { transform: 'rotate(4deg)' }, { transform: 'rotate(0)' },
+      ], { duration: 520, easing: 'ease-in-out', fill: 'none' }));
+      if (!(await esperarEnCarta(520))) return false;
+    }
+    cifras.forEach((c) => animar(c, [{ opacity: 1 }, { opacity: 0.12 }], { duration: 220, easing: 'ease-out' }));
+    sello.hidden = false;
+    sello.classList.add('puntos');
+    if (reducido()) animar(sello, [{ opacity: 0 }, { opacity: 1 }], { duration: 300 });
+    else animar(sello, [
+      { transform: base + ' scale(.2)', opacity: 0 },
+      { transform: base + ' scale(1.18)', opacity: 1, offset: 0.6 },
+      { transform: base + ' scale(1)', opacity: 1 },
+    ], { duration: 460, easing: 'cubic-bezier(.3,1.4,.5,1)' });
+    if (!(await esperarEnCarta(1900))) return false;
+    animar(sello, reducido() ? [{ opacity: 1 }, { opacity: 0 }]
+      : [{ transform: base + ' scale(1)', opacity: 1 }, { transform: base + ' scale(1.35)', opacity: 0 }],
+    { duration: 300, easing: 'ease-in' });
+    cifras.forEach((c) => animar(c, [{ opacity: 0.12 }, { opacity: 1 }], { duration: 300, easing: 'ease-out' }));
+    if (!(await esperarEnCarta(300))) return false;
+    sello.hidden = true;
+    sello.classList.remove('puntos');
+    return true;
   }
 
   function contarValor() {
@@ -606,9 +657,11 @@
     }
     if (fase !== 'sobre') return;
     fase = 'carta';
+    vueltaCarta++;
+    el.carta.focus({ preventScroll: true });
+    if (cache.datos.broma && !(await bromaValor())) return;
     contarValor();
     if (!reducido()) confeti.lanzar(el.carta.getBoundingClientRect());
-    el.carta.focus({ preventScroll: true });
   }
 
   // ---------------------------------------------------------------- Ver de nuevo
@@ -620,6 +673,8 @@
     el.carta.classList.remove('final', 'visible');
     el.manga.classList.remove('al-frente');
     el.valor.textContent = formatoPesos(0);
+    el.mentiris.hidden = true;
+    el.mentiris.classList.remove('puntos');
     const v = el.video;
     v.pause();
     try { v.currentTime = 0; } catch { /* sin datos todavía */ }

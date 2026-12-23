@@ -17,16 +17,17 @@ mkdirSync(carpeta, { recursive: true });
 const filas = [];
 const archivos = new Set();
 let nuevos = 0;
-for (const { nombre, valor } of empleados) {
+for (const { nombre, valor, broma } of empleados) {
   let token = previos.get(nombre.toLocaleLowerCase('es'));
   if (!token) { token = nuevoToken(); nuevos++; }
   // Solo se vuelve a cifrar si el contenido cambió (así no hay commits sin cambios reales)
   const { archivo } = derivar(token);
   const ruta = join(carpeta, archivo);
   const actual = existsSync(ruta) ? descifrar(token, readFileSync(ruta)) : null;
-  if (!actual || actual.n !== nombre || actual.v !== valor) writeFileSync(ruta, cifrar(token, { n: nombre, v: valor }).contenido);
+  const datos = broma ? { n: nombre, v: valor, b: 1 } : { n: nombre, v: valor };
+  if (!actual || actual.n !== nombre || actual.v !== valor || (actual.b === 1) !== broma) writeFileSync(ruta, cifrar(token, datos).contenido);
   archivos.add(archivo);
-  filas.push({ nombre, valor, valor_cop: pesos(valor), token, link: sitio.url + '#' + token });
+  filas.push({ nombre, valor, valor_cop: pesos(valor), broma: broma ? 'sí' : '', token, link: sitio.url + '#' + token });
 }
 
 // Quien ya no está en empleados.csv pierde su archivo (su link deja de funcionar).
@@ -42,7 +43,7 @@ const html = readFileSync(indice, 'utf8')
   .replace(/(<meta property="og:image" content=")[^"]*(")/, `$1${sitio.url}media/vista-previa.jpg$2`);
 writeFileSync(indice, html);
 
-writeFileSync(join(raiz, 'links.csv'), escribirCsv(['nombre', 'valor', 'valor_cop', 'token', 'link'], filas));
+writeFileSync(join(raiz, 'links.csv'), escribirCsv(['nombre', 'valor', 'valor_cop', 'broma', 'token', 'link'], filas));
 
 console.log(`\n${filas.length} empleados · ${nuevos} tokens nuevos · ${filas.length - nuevos} conservados · ${borrados} archivos retirados\n`);
-console.table(filas.map(({ nombre, valor_cop, link }) => ({ nombre, valor: valor_cop, link })));
+console.table(filas.map(({ nombre, valor_cop, broma, link }) => ({ nombre, valor: valor_cop, ...(broma && { broma }), link })));

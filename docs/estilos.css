@@ -175,6 +175,22 @@ svg.sobre-parte { inset: 0; width: 100%; height: 100%; overflow: visible; }
   text-shadow: 0 2px 0 rgba(246, 195, 67, .55);
   white-space: nowrap;
 }
+.carta-valor { position: relative; }
+#valor, .carta-valor .moneda { display: inline-block; }
+/* Broma: "¡Mentiris…!" como sello encima del $0 */
+.mentiris {
+  position: absolute; left: 50%; top: 56%; z-index: 2;
+  transform: translate(-50%, -50%) rotate(-7deg);
+  padding: .08em .45em .14em; white-space: nowrap;
+  font-family: "Dancing Script", cursive; font-weight: 700; font-size: .86em; line-height: 1;
+  color: #fff; background: var(--rojo); border: 3px solid var(--amarillo); border-radius: 14px;
+  box-shadow: 0 6px 16px rgba(120, 10, 20, .35); text-shadow: 0 2px 0 rgba(0, 0, 0, .18);
+}
+.mentiris i { font-style: normal; opacity: 0; }
+.mentiris.puntos i { animation: punto .2s ease-out forwards; }
+.mentiris.puntos i:nth-child(2) { animation-delay: .35s; }
+.mentiris.puntos i:nth-child(3) { animation-delay: .7s; }
+@keyframes punto { to { opacity: 1; } }
 .carta-valor .moneda { font-size: .46em; letter-spacing: .06em; color: var(--verde); text-shadow: none; vertical-align: .35em; }
 .carta-separador { display: flex; align-items: center; gap: 8px; margin: clamp(8px, 1.6vh, 14px) auto; width: 70%; }
 .carta-separador span { flex: 1; height: 2px; background: linear-gradient(90deg, transparent, var(--oro), transparent); }
